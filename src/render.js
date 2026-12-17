@@ -1,7 +1,32 @@
-// İzometrik harita çizimi. Bütün binalar kodla çizilir.
+// İzometrik harita çizimi. Görseller varsa onlar, yoksa kodla çizim kullanılır.
 import { S, now, inRegion, penStatus, tickFactory, remainingOf } from './state.js';
 import { CROPS, ANIMALS, FACTORIES, HOUSES, MAP_W, MAP_H, ITEMS } from './data.js';
 import { drawIcon } from './icons.js';
+import { spr } from './sprites.js';
+
+const GP = { pat: null, ctx: null };
+const TOPS = new WeakMap(); // nesnenin ekrandaki tepe noktası (balonlar için)
+
+// Taban karolu sprite: karonun alt köşesi, ayak izinin alt köşesine oturur
+function tileSprite(c, o, key, extra = 1) {
+  const s = spr(key); if (!s) return false;
+  const k = (o.size * TW * extra * (o.size === 1 && o.kind !== 'field' ? 1.12 : 1)) / s.tw;
+  const b = toScreen(o.x + o.size, o.y + o.size);
+  const x = b.x - s.cx * k, y = b.y - s.by * k + s.slab * k * 0.55;
+  c.drawImage(s.im, x, y, s.w * k, s.h * k);
+  TOPS.set(o, y + s.top * k);
+  return true;
+}
+// Karosuz sprite (ağaç, kaya, süs): karonun ortasına oturur
+function freeSprite(c, o, key, width) {
+  const s = spr(key); if (!s) return false;
+  const k = width / s.w;
+  const m = toScreen(o.x + o.size / 2, o.y + o.size / 2);
+  const y = m.y + 6 - s.h * k;
+  c.drawImage(s.im, m.x - s.w * k / 2, y, s.w * k, s.h * k);
+  TOPS.set(o, y);
+  return true;
+}
 
 export const TW = 64, TH = 32;
 
@@ -131,6 +156,24 @@ const CROP_COL = {
 };
 
 function drawField(c, o, t) {
+  const soil = spr('soil');
+  if (soil) {
+    tileSprite(c, o, 'soil', 1.02);
+    if (!o.crop) return;
+    const cr = CROPS[o.crop];
+    const p = Math.min(1, 1 - (o.readyAt - t) / cr.time);
+    const key = p < 0.45 ? 'crop_sprout' : 'crop_' + o.crop;
+    const cs = spr(key) || spr('crop_sprout');
+    if (cs) {
+      const sc = p < 0.45 ? 0.55 + p : 0.6 + 0.4 * Math.min(1, (p - 0.45) / 0.55);
+      for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        const m = toScreen(o.x + 0.3 + i * 0.42, o.y + 0.3 + j * 0.42);
+        const w = 30 * sc, h = w * cs.h / cs.w;
+        c.drawImage(cs.im, m.x - w / 2, m.y + 4 - h, w, h);
+      }
+      return;
+    }
+  }
   diamond(c, o.x, o.y); c.fillStyle = '#8b5a2b'; c.fill();
   diamond(c, o.x + 0.06, o.y + 0.06, 0.88, 0.88); c.fillStyle = '#a0692f'; c.fill();
   c.strokeStyle = 'rgba(80,45,15,.45)'; c.lineWidth = 1.5;
@@ -200,6 +243,7 @@ function animalSprite(c, kind, x, y, phase) {
 
 function drawPen(c, o, t) {
   const a = ANIMALS[o.type];
+  if (tileSprite(c, o, o.type)) return;
   diamond(c, o.x, o.y, 2, 2);
   c.fillStyle = o.type === 'kovan' ? '#9ccc65' : '#c8b07a'; c.fill();
   // küçük barınak
@@ -227,6 +271,17 @@ const FSTYLE = {
 
 function drawFactory(c, o, t) {
   const st = FSTYLE[o.type];
+  if (tileSprite(c, o, o.type)) {
+    if (o.queue.length > 0) {
+      const top = TOPS.get(o), m = toScreen(o.x + o.size / 2, o.y + o.size / 2);
+      for (let i = 0; i < 3; i++) {
+        const p = ((t * 0.6 + i / 3) % 1);
+        c.fillStyle = `rgba(240,240,240,${0.55 * (1 - p)})`;
+        c.beginPath(); c.arc(m.x + 18 + p * 8, top + 14 - p * 26, 5 + p * 7, 0, 7); c.fill();
+      }
+    }
+    return;
+  }
   diamond(c, o.x, o.y, 2, 2); c.fillStyle = '#cfc6b2'; c.fill();
   const b = box(c, o.x + 0.15, o.y + 0.15, 1.7, 1.7, st.h, st.wall, 0.05);
   windows(c, b, '#6fa8dc', 3);
@@ -271,6 +326,7 @@ function drawHouse(c, o, t) {
     for (const dy of [-10, -22]) { c.beginPath(); c.moveTo(s.x - 16, s.y + dy); c.lineTo(s.x + 16, s.y + dy); c.stroke(); }
     return;
   }
+  if (tileSprite(c, o, o.type)) return;
   const tall = o.type === 'ev4' ? 46 : o.type === 'ev3' ? 26 : 20;
   const b = box(c, o.x, o.y, 1, 1, tall, h.color, 0.14);
   windows(c, b, '#ffe9a8', o.type === 'ev4' ? 2 : 1, 0.55);
@@ -281,6 +337,7 @@ function drawHouse(c, o, t) {
 }
 
 function drawCommunity(c, o, t) {
+  if (tileSprite(c, o, o.type)) return;
   const s = toScreen(o.x + o.size / 2, o.y + o.size / 2);
   if (o.type === 'cesme') {
     diamond(c, o.x, o.y); c.fillStyle = '#cfc6b2'; c.fill();
@@ -328,6 +385,7 @@ function drawCommunity(c, o, t) {
 }
 
 function drawDecor(c, o, t) {
+  if (freeSprite(c, o, o.type, o.type === 'agac' ? 50 : o.type === 'lamba' ? 22 : 44)) return;
   const s = toScreen(o.x + 0.5, o.y + 0.5);
   if (o.type === 'agac') tree(c, s.x, s.y + 4, 1.1);
   else if (o.type === 'cicek') {
@@ -346,6 +404,7 @@ function drawDecor(c, o, t) {
 }
 
 function drawObstacle(c, o) {
+  if (freeSprite(c, o, o.type === 'tree' ? 'tree_obs' : 'rock_obs', o.type === 'tree' ? 40 : 40)) return;
   const s = toScreen(o.x + 0.5, o.y + 0.5);
   if (o.type === 'tree') pine(c, s.x, s.y + 4, 1);
   else rock(c, s.x, s.y + 4);
@@ -395,7 +454,16 @@ export function drawWorld(c, W, H, opts) {
   c.translate(W / 2, H / 2); c.scale(cam.z, cam.z); c.translate(-cam.x, -cam.y);
 
   // Zemin
-  for (let gy = 0; gy < MAP_H; gy++) for (let gx = 0; gx < MAP_W; gx++) {
+  const g = spr('grass');
+  if (g) {
+    if (!GP.pat || GP.ctx !== c) { GP.pat = c.createPattern(g.im, 'repeat'); GP.pat.setTransform(new DOMMatrix().scale(0.28)); GP.ctx = c; }
+    g.pat = GP.pat;
+    diamond(c, -6, -6, MAP_W + 12, MAP_H + 12); c.fillStyle = g.pat; c.fill();
+    c.fillStyle = 'rgba(15,40,8,.42)';
+    diamond(c, -6, -6, MAP_W + 12, MAP_H + 12); c.fill();
+    const rr = d.region;
+    diamond(c, rr.x0, rr.y0, rr.x1 - rr.x0 + 1, rr.y1 - rr.y0 + 1); c.fillStyle = g.pat; c.fill();
+  } else for (let gy = 0; gy < MAP_H; gy++) for (let gx = 0; gx < MAP_W; gx++) {
     diamond(c, gx, gy);
     const inside = inRegion(gx, gy);
     const odd = (gx + gy) % 2;
@@ -418,7 +486,7 @@ export function drawWorld(c, W, H, opts) {
   const objs = d.objects.slice().sort((a, b) => (a.x + a.y + a.size) - (b.x + b.y + b.size) || a.x - b.x);
   for (const o of objs) {
     if (opts.moving && opts.moving.id === o.id) continue;
-    if (o.kind !== 'field' && o.kind !== 'obstacle' && o.kind !== 'decor') shadow(c, o.x, o.y, o.size, o.size);
+    if (o.kind !== 'field' && o.kind !== 'obstacle' && o.kind !== 'decor' && !spr(o.type)) shadow(c, o.x, o.y, o.size, o.size);
     if (o.kind === 'field') drawField(c, o, t);
     else if (o.kind === 'pen') drawPen(c, o, anim);
     else if (o.kind === 'factory') drawFactory(c, o, anim);
@@ -448,7 +516,9 @@ export function drawWorld(c, W, H, opts) {
     const st = objectStatus(o, t);
     if (!st) continue;
     const top = toScreen(o.x + o.size / 2, o.y + o.size / 2);
-    const hgt = o.kind === 'field' ? 22 : o.kind === 'pen' ? 40 : o.kind === 'house' ? 50 : 66;
+    let hgt = o.kind === 'field' ? 22 : o.kind === 'pen' ? 40 : o.kind === 'house' ? 50 : 66;
+    const ty = TOPS.get(o);
+    if (ty !== undefined && o.kind !== 'field') hgt = Math.max(30, top.y - ty - 4);
     if (st.ready) bubble(c, top.x, top.y - hgt, st.ready, anim + o.id);
     else if (st.hungry) { c.globalAlpha = 0.85; bubble(c, top.x, top.y - hgt, st.hungry, 0); c.globalAlpha = 1; }
     else if (st.p !== undefined && (opts.selected?.id === o.id || o.kind !== 'field')) progress(c, top.x, top.y - hgt + 10, st.p);

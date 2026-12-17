@@ -7,6 +7,7 @@ import * as ui from './ui.js';
 import { T, setLang, detectLang } from './i18n.js';
 import { loadSave, writeSave, nativeSetup, ads, iap, haptic, onBack, onPause, exitApp, NATIVE } from './platform.js';
 import { askBirthYear } from './agegate.js';
+import { loadSprites, spr } from './sprites.js';
 import { sfx, setMusic, audio, unlockAudio } from './audio.js';
 import { CONFIG } from './config.js';
 
@@ -243,6 +244,13 @@ function thumb(kind, type) {
   const oc = document.createElement('canvas');
   oc.width = 160; oc.height = 140;
   const x = oc.getContext('2d');
+  const sp = spr(kind === 'field' ? 'soil' : type);
+  if (sp) {
+    const k = Math.min(150 / sp.w, 132 / sp.h);
+    x.drawImage(sp.im, 80 - sp.w * k / 2, 136 - sp.h * k, sp.w * k, sp.h * k);
+    if (kind === 'field') { const cs = spr('crop_bugday'); if (cs) { const w = 70, h = w * cs.h / cs.w; x.drawImage(cs.im, 80 - w / 2, 100 - h, w, h); } }
+    return oc.toDataURL();
+  }
   const fake = { id: -1, kind, type, x: 0, y: 0, size, crop: kind === 'field' ? 'bugday' : null, readyAt: now() - 1, animals: kind === 'pen' ? [{ fed: false }, { fed: false }, { fed: false }] : [], queue: [], done: [], slots: 3, builtAt: 0 };
   x.save();
   const center = toScreen(size / 2, size / 2);
@@ -306,6 +314,7 @@ function applySettings() {
 
 /* ---------------- Başlatma ---------------- */
 async function boot() {
+  await loadSprites();
   setLang(detectLang());
   resize();
   window.addEventListener('resize', resize);

@@ -1,3 +1,4 @@
+import { ICON_KEYS, iconImg } from './sprites.js';
 // Ürün simgeleri: kodla çizilir, hem harita hem arayüz için kullanılır.
 const cache = new Map();
 
@@ -225,6 +226,7 @@ export function iconCanvas(key, size = 64) {
 
 const urlCache = new Map();
 export function iconURL(key) {
+  if (ICON_KEYS.has(key)) return `ic/${key}.webp`;
   if (urlCache.has(key)) return urlCache.get(key);
   const u = iconCanvas(key, 64).toDataURL('image/png');
   urlCache.set(key, u);
@@ -232,5 +234,7 @@ export function iconURL(key) {
 }
 
 export function drawIcon(ctx, key, x, y, size) {
+  const im = iconImg(key);
+  if (im) { const k = size / Math.max(im.width, im.height); ctx.drawImage(im, x - im.width * k / 2, y - im.height * k / 2, im.width * k, im.height * k); return; }
   ctx.drawImage(iconCanvas(key, 64), x - size / 2, y - size / 2, size, size);
 }
