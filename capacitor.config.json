@@ -1,0 +1,11 @@
+{
+  "appId": "com.bereketkasabasi.app",
+  "appName": "Bereket Kasabası",
+  "webDir": "dist",
+  "backgroundColor": "#6fa83c",
+  "android": { "allowMixedContent": false },
+  "ios": { "contentInset": "never" },
+  "plugins": {
+    "SplashScreen": { "launchShowDuration": 700, "backgroundColor": "#6fa83c", "showSpinner": false }
+  }
+}
